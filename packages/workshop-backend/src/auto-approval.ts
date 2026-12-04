@@ -57,9 +57,10 @@ export class AutoApprovalDrainer {
   constructor(
       private storage: AutoApprovalStorage,
       private applyPendingAction: ApplyPendingActionFn,
-      // Whether an action has a decision in flight (see OverseerImpl.claimDecision). The apply
-      // would refuse one anyway, and the catch below would stop there just the same; asking
-      // first keeps that ordinary race out of the failure log.
+      // Whether a decision on an action would be refused for now: one is in flight, or its
+      // connection is being removed (see OverseerImpl.claimDecision). The apply would refuse one
+      // anyway, and the catch below would stop there just the same; asking first keeps that
+      // ordinary race out of the failure log.
       private isDeciding: (id: number) => boolean) {}
 
   drain(gatekeeperId: number): Promise<void> {
