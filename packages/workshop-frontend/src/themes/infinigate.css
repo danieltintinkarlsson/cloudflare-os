@@ -1,0 +1,259 @@
+/*
+ * Infinigate theme for the Workshop frontend.
+ *
+ * Source: brand/README.md and brand/tokens.json in the infinigate-os repository (Infinigate Master
+ * Design System, Brand guidelines V2). This file is imported after styles.css from main.tsx and only
+ * overrides token values, so styles.css stays identical to upstream and an upstream rebase conflicts
+ * here at most. It is plain CSS (no @theme) on purpose: unlayered declarations beat Tailwind's
+ * layered theme variables, and every Kumo token and Tailwind utility reads them through var().
+ *
+ * Deliberate departures from the brand guide, each for readability or WCAG 2.2 AA:
+ *   B3  Primary action colour is Foundation Blue #153447, not Coral. White on Coral is 3.39:1, so Coral
+ *       is kept for the focus ring, selections, active indicators and other non-text detail.
+ *       Links are blue-400 #21576e and underlined (7.72:1), not Coral.
+ *   B5  Outfit is used at weight 400 (body) and 500 (headings). The brand's ExtraLight 200 is meant for
+ *       presentation sizes and is illegible in 14 px interface text.
+ *   Dark mode primary buttons are blue-400 with white text (7.7:1). Kumo hard-codes white button text,
+ *       so a Coral fill would fall to 3.39:1.
+ *   No gradients and no coloured shadows: they are removed rather than tinted.
+ *
+ * Do not set an accent colour in /admin (B4): applyAccentColor() writes inline styles that would
+ * override the link colour here.
+ */
+
+:root {
+  /* ===== Fonts (B5) ===== */
+  --font-sans: "Outfit Variable", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* ===== Surfaces (light) ===== */
+  --color-kumo-base: #fcfcfc;
+  --color-kumo-elevated: #ffffff;
+  --color-kumo-overlay: #ffffff;
+  --color-kumo-control: #ffffff;
+  --color-kumo-tint: color-mix(in srgb, #153447 4%, #fcfcfc);
+  --color-kumo-recessed: color-mix(in srgb, #153447 6%, #fcfcfc);
+  --color-kumo-fill: color-mix(in srgb, #153447 8%, #fcfcfc);
+  --color-kumo-fill-hover: color-mix(in srgb, #153447 12%, #fcfcfc);
+  --color-kumo-interact: color-mix(in srgb, #153447 20%, #fcfcfc);
+  --color-kumo-contrast: #153447;
+  --color-kumo-line: #1534471f;
+  --color-kumo-ring: #ed5740;
+  --color-kumo-bubble-user: color-mix(in srgb, #153447 6%, #fcfcfc);
+
+  /* ===== Brand (B3) ===== */
+  --color-kumo-brand: #153447;
+  --color-kumo-brand-hover: #0e242e;
+
+  /* ===== Status (light) ===== */
+  --color-kumo-info: #009fc7;
+  --color-kumo-info-tint: color-mix(in srgb, #009fc7 10%, #fcfcfc);
+  --color-kumo-warning: #eba800;
+  --color-kumo-warning-tint: color-mix(in srgb, #eba800 10%, #fcfcfc);
+  --color-kumo-danger: #c92a18;
+  --color-kumo-danger-tint: color-mix(in srgb, #c92a18 10%, #fcfcfc);
+  --color-kumo-success: #09ad6c;
+  --color-kumo-success-tint: color-mix(in srgb, #09ad6c 10%, #fcfcfc);
+  --color-kumo-tip-shadow: #15344714;
+
+  /* ===== Text (light) ===== */
+  --text-color-kumo-default: #153447;
+  --text-color-kumo-default-hover: #0e242e;
+  --text-color-kumo-inverse: #fcfcfc;
+  --text-color-kumo-strong: #153447;
+  --text-color-kumo-subtle: #21576e;
+  --text-color-kumo-inactive: #4f6877;
+  --text-color-kumo-brand: #153447;
+  --text-color-kumo-link: #21576e;
+  --text-color-kumo-success: #0f754b;
+  --text-color-kumo-danger: #c92a18;
+  --text-color-kumo-warning: #a16005;
+
+  /* ===== Accent family used directly by the app ===== */
+  --color-accent-100: #ed5740;
+  --color-accent-200: #f27755;
+  --color-background-100: #fcfcfc;
+  --color-background-200: #ffffff;
+  --color-background-300: color-mix(in srgb, #153447 4%, #fcfcfc);
+  --color-foreground-100: #153447;
+  --color-foreground-200: #153447;
+  --color-foreground-300: #21576e;
+  --color-border-100: #1534471f;
+  --color-border-100-50: #1534470f;
+  --color-selection-bg: color-mix(in srgb, #f5937a 25%, transparent);
+  --color-selection-text: #153447;
+  --color-shadow-accent-light: #15344714;
+  --color-shadow-accent-dark: #15344726;
+
+  /* ===== Category and status colours: brand secondaries only ===== */
+  --color-compute-100: #009fc7;
+  --color-compute-200: #009fc71a;
+  --color-storage-100: #26bdbd;
+  --color-storage-200: #26bdbd1a;
+  --color-ai-100: #09ad6c;
+  --color-ai-200: #09ad6c1a;
+  --color-media-100: #eba800;
+  --color-media-200: #eba8001a;
+  --color-status-live: #09ad6c;
+  --color-status-draft: #eba800;
+  --color-status-building: #009fc7;
+
+  /* ===== Radii: hairline 8 px as the large step ===== */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 10px;
+  --radius-2xl: 12px;
+
+  /* ===== Shadows: minimal and neutral ===== */
+  --shadow-stack: 0 0 0 0 transparent;
+}
+
+[data-mode="dark"] {
+  /* ===== Surfaces: Foundation Blue ground ===== */
+  --color-kumo-base: #153447;
+  --color-kumo-recessed: #0e242e;
+  --color-kumo-elevated: color-mix(in srgb, #ffffff 6%, #153447);
+  --color-kumo-overlay: color-mix(in srgb, #ffffff 6%, #153447);
+  --color-kumo-control: color-mix(in srgb, #ffffff 6%, #153447);
+  --color-kumo-tint: color-mix(in srgb, #ffffff 10%, #153447);
+  --color-kumo-fill: color-mix(in srgb, #ffffff 10%, #153447);
+  --color-kumo-fill-hover: color-mix(in srgb, #ffffff 14%, #153447);
+  --color-kumo-interact: color-mix(in srgb, #ffffff 20%, #153447);
+  --color-kumo-line: color-mix(in srgb, #ffffff 14%, #153447);
+  --color-kumo-ring: #ed5740;
+  --color-kumo-bubble-user: color-mix(in srgb, #ffffff 10%, #153447);
+  --color-kumo-contrast: #fcfcfc;
+  --color-kumo-strong: #fcfcfc;
+
+  /* ===== Brand: Coral for non-text indicators, blue-400 for text-bearing fills ===== */
+  --color-kumo-brand: #ed5740;
+  --color-kumo-brand-hover: #f27755;
+
+  /* ===== Status ===== */
+  --color-kumo-info: #6ccbe2;
+  --color-kumo-info-tint: color-mix(in srgb, #6ccbe2 6%, #153447);
+  --color-kumo-warning: #f2cc6d;
+  --color-kumo-warning-tint: color-mix(in srgb, #f2cc6d 6%, #153447);
+  --color-kumo-danger: #de827a;
+  --color-kumo-danger-tint: color-mix(in srgb, #de827a 6%, #153447);
+  --color-kumo-success: #72cfa9;
+  --color-kumo-success-tint: color-mix(in srgb, #72cfa9 6%, #153447);
+  --color-kumo-tip-shadow: #050c0f66;
+
+  /* ===== Text ===== */
+  --text-color-kumo-default: #fcfcfc;
+  --text-color-kumo-default-hover: #ffffff;
+  --text-color-kumo-inverse: #153447;
+  --text-color-kumo-strong: #fcfcfc;
+  --text-color-kumo-subtle: #c6d1d8;
+  --text-color-kumo-inactive: #b0c0ca;
+  --text-color-kumo-brand: #f5937a;
+  --text-color-kumo-link: #f5937a;
+  --text-color-kumo-success: #72cfa9;
+  --text-color-kumo-danger: #de827a;
+  --text-color-kumo-warning: #f2cc6d;
+
+  --color-accent-100: #ed5740;
+  --color-accent-200: #f5937a;
+  --color-background-100: #153447;
+  --color-background-200: color-mix(in srgb, #ffffff 6%, #153447);
+  --color-background-300: color-mix(in srgb, #ffffff 10%, #153447);
+  --color-foreground-100: #fcfcfc;
+  --color-foreground-200: #c6d1d8;
+  --color-foreground-300: #b0c0ca;
+  --color-border-100: color-mix(in srgb, #ffffff 14%, #153447);
+  --color-border-100-50: color-mix(in srgb, #ffffff 7%, #153447);
+  --color-selection-bg: color-mix(in srgb, #f5937a 30%, transparent);
+  --color-selection-text: #fcfcfc;
+  --color-shadow-accent-light: #ffffff14;
+  --color-shadow-accent-dark: #050c0f80;
+
+  --color-compute-100: #6ccbe2;
+  --color-compute-200: color-mix(in srgb, #6ccbe2 18%, #153447);
+  --color-storage-100: #82d8d8;
+  --color-storage-200: color-mix(in srgb, #82d8d8 18%, #153447);
+  --color-ai-100: #72cfa9;
+  --color-ai-200: color-mix(in srgb, #72cfa9 18%, #153447);
+  --color-media-100: #f2cc6d;
+  --color-media-200: color-mix(in srgb, #f2cc6d 18%, #153447);
+  --color-status-live: #72cfa9;
+  --color-status-draft: #f2cc6d;
+  --color-status-building: #6ccbe2;
+
+  --shadow-stack: 0 0 0 0 transparent;
+}
+
+body {
+  letter-spacing: -0.01em;
+}
+
+/* Kumo derives a primary button's fill from the brand colour in JS and sets it inline (brand mixed
+   with white), so the tokens above cannot reach it. An !important author rule outranks an inline
+   style, which gives primary buttons a flat Foundation Blue fill with white text (12.68:1) in light
+   mode and blue-400 (7.92:1) in dark mode, and removes the hover gradient. */
+[class*="--kumo-button-emphasis-bg"] {
+  --kumo-button-emphasis-bg: #153447 !important;
+  --kumo-button-emphasis-ring: #153447 !important;
+  --kumo-button-emphasis-gradient-start: #153447 !important;
+  --kumo-button-emphasis-gradient-end: #153447 !important;
+}
+
+[data-mode="dark"] [class*="--kumo-button-emphasis-bg"] {
+  --kumo-button-emphasis-bg: #21576e !important;
+  --kumo-button-emphasis-ring: #2a6f8c !important;
+  --kumo-button-emphasis-gradient-start: #21576e !important;
+  --kumo-button-emphasis-gradient-end: #21576e !important;
+}
+
+/* Links are underlined: Foundation Blue-toned link text alone does not read as interactive. */
+a.text-kumo-link,
+.text-kumo-link a,
+a[class*="text-kumo-link"] {
+  text-decoration-line: underline;
+  text-underline-offset: 0.18em;
+}
+
+/* No gradients (brand rule). Both rules neutralise upstream decorations that are pure ornament. */
+.themed-accent-glow,
+.prompt-glow {
+  background: none;
+  animation: none;
+  filter: none;
+}
+
+/* Coloured upstream shadows (reddish rgba(82, 16, 0, …)) become neutral Foundation Blue, lighter. */
+.themed-user-bubble-shadow,
+.themed-floating-shadow,
+.themed-floating-shadow-lg,
+.themed-bottom-shadow,
+.themed-compact-shadow,
+.themed-compact-shadow:focus-within,
+.themed-card-hover-shadow:hover,
+.themed-row-hover-shadow:hover,
+.template-card:hover {
+  box-shadow: 0 1px 2px #15344714;
+}
+
+[data-mode="dark"] .themed-user-bubble-shadow,
+[data-mode="dark"] .themed-floating-shadow,
+[data-mode="dark"] .themed-floating-shadow-lg,
+[data-mode="dark"] .themed-bottom-shadow,
+[data-mode="dark"] .themed-compact-shadow,
+[data-mode="dark"] .themed-compact-shadow:focus-within,
+[data-mode="dark"] .themed-card-hover-shadow:hover,
+[data-mode="dark"] .themed-row-hover-shadow:hover,
+[data-mode="dark"] .template-card:hover {
+  box-shadow: 0 1px 2px #050c0f66;
+}
+
+.prompt-input,
+.prompt-input:focus-within {
+  box-shadow: none;
+}
+
+.prompt-input:focus-within {
+  border-color: #ed5740;
+  outline: 2px solid #ed5740;
+  outline-offset: 2px;
+}

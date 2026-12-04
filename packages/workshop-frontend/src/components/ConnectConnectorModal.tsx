@@ -313,7 +313,7 @@ export default function ConnectConnectorModal({
               className="relative mt-5 overflow-hidden rounded-lg border border-kumo-line px-4 py-3"
               style={{
                 background:
-                  'linear-gradient(180deg, rgba(255, 72, 1, 0.04) 0%, rgba(255, 72, 1, 0.02) 100%)',
+                  'color-mix(in srgb, var(--color-kumo-brand) 3%, transparent)',
               }}
             >
               <div className="flex items-start gap-3">
