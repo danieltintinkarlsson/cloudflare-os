@@ -1,8 +1,12 @@
+@import "@fontsource-variable/outfit/wght.css";
+
 /*
- * Infinigate theme for the Workshop frontend.
+ * Infinigate theme for the Workshop frontend and the sandboxed gatekeeper apps.
  *
  * Source: brand/README.md and brand/tokens.json in the infinigate-os repository (Infinigate Master
- * Design System, Brand guidelines V2). This file is imported after styles.css from main.tsx and only
+ * Design System, Brand guidelines V2). Each app imports this file after its own styles.css
+ * (workshop-frontend, gatekeeper-context, gatekeeper-scheduler: the gatekeeper apps run in isolated
+ * iframes and cannot inherit it) and it only
  * overrides token values, so styles.css stays identical to upstream and an upstream rebase conflicts
  * here at most. It is plain CSS (no @theme) on purpose: unlayered declarations beat Tailwind's
  * layered theme variables, and every Kumo token and Tailwind utility reads them through var().
@@ -204,6 +208,16 @@ body {
   --kumo-button-emphasis-ring: #2a6f8c !important;
   --kumo-button-emphasis-gradient-start: #21576e !important;
   --kumo-button-emphasis-gradient-end: #21576e !important;
+}
+
+/* Dark mode: Coral stays for non-text indicators (3.74:1), but a button filled with it carries white
+   text at 3.47:1. Text-bearing brand fills take blue-400 / blue-200 on hover (7.9:1 / 5.5:1). */
+[data-mode="dark"] :is(button, a, [role="button"]).bg-kumo-brand {
+  background-color: #21576e;
+}
+
+[data-mode="dark"] :is(button, a, [role="button"]).bg-kumo-brand:hover {
+  background-color: #2a6f8c;
 }
 
 /* Links are underlined: Foundation Blue-toned link text alone does not read as interactive. */

@@ -80,36 +80,36 @@ export function connectMutationError(
 }
 
 /**
- * Shared connect-page layout. Connect pages cannot load Workshop CSS, so this mirrors its palette.
+ * Shared connect-page layout. Connect pages cannot load Workshop CSS, so this mirrors its palette
+ * (Infinigate: Foundation Blue on white, Arial because the pages load no web font).
  */
 export const PAGE_STYLE = `
   :root {
     color-scheme: light dark;
-    --font: "FT Kunst Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
-            "Helvetica Neue", sans-serif;
-    --base: #fcfcfb;
+    --font: Arial, sans-serif;
+    --base: #fcfcfc;
     --control: #ffffff;
-    --line: #e8e7e4;
-    --text: #1c1a18;
-    --strong: #100f0d;
-    --subtle: oklch(52% 0.006 60);
-    --brand: #ff4801;
-    --danger: oklch(63.7% 0.237 25.331);
-    /* Kumo's primary button is "contrast": near-black in light mode, the accent in dark. */
-    --contrast: #14110f;
+    --line: #1534471f;
+    --text: #153447;
+    --strong: #153447;
+    --subtle: #21576e;
+    --brand: #ed5740;
+    --danger: #c92a18;
+    /* Kumo's primary button is "contrast": Foundation Blue in light mode, blue-400 in dark. */
+    --contrast: #153447;
     --on-contrast: #ffffff;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --base: oklch(0.115 0.012 285);
-      --control: oklch(0.155 0.011 285);
-      --line: oklch(0.34 0.022 285);
-      --text: oklch(0.92 0.01 285);
-      --strong: oklch(0.92 0.01 285);
-      --subtle: oklch(0.66 0.02 285);
-      --brand: #b84e00;
-      --danger: oklch(70.4% 0.191 22.216);
-      --contrast: #b84e00;
+      --base: #153447;
+      --control: color-mix(in srgb, #ffffff 6%, #153447);
+      --line: color-mix(in srgb, #ffffff 14%, #153447);
+      --text: #fcfcfc;
+      --strong: #fcfcfc;
+      --subtle: #c6d1d8;
+      --brand: #ed5740;
+      --danger: #de827a;
+      --contrast: #21576e;
     }
   }
 

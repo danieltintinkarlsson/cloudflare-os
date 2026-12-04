@@ -9,6 +9,7 @@ import ErrorBoundary from "./ErrorBoundary";
 import { installErrorReporting, reportIssue } from "./error-reporting";
 import { applyAppTheme } from "./theme";
 import "./styles.css";
+import "@gadgets/workshop-shared/themes/infinigate.css";
 
 installErrorReporting();
 

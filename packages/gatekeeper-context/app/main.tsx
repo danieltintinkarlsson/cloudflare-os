@@ -21,6 +21,7 @@ import {
 } from './bridge'
 import { applyAppTheme } from './theme'
 import './styles.css'
+import '@gadgets/workshop-shared/themes/infinigate.css'
 import ErrorBoundary from './ErrorBoundary'
 import { installErrorReporting, reportIssue } from './error-reporting'
 
