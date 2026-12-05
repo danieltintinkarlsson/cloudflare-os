@@ -23,6 +23,7 @@
 import { type ZipEntry, createZip } from "@gadgets/bundled-blueprints/libraries/zip/server";
 import { VOID_TAGS } from "./merge.ts";
 import type { DocFont, DocSettings } from "./protocol.ts";
+import { LOGO_ASPECT, LOGO_POSITIVE_BASE64, TRANSPARENT_PNG_BASE64 } from "./brand-logo.ts";
 
 /* ═══════════════════════ 1. Limits, units & XML ════════════════════════════ */
 
@@ -1506,18 +1507,42 @@ function coreXml(title: string, modified: number): string {
 const APP_XML = XML_HEAD + `<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"><Application>Docs</Application><DocSecurity>0</DocSecurity></Properties>`;
 
 function contentTypesXml(media: Media[]): string {
-  const types = new Set(media.map((m) => m.type));
+  // The header's logo needs svg and png whatever the body holds (Infinigate patch).
+  const types = new Map<string, string>([["png", "image/png"], ["svg", "image/svg+xml"]]);
+  for (const m of media) types.set(m.type, `image/${m.type}`);
   const word = "application/vnd.openxmlformats-officedocument.wordprocessingml";
   return XML_HEAD + `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>` +
-    [...types].map((t) => `<Default Extension="${t}" ContentType="image/${t}"/>`).join("") +
+    [...types].map(([ext, type]) => `<Default Extension="${ext}" ContentType="${type}"/>`).join("") +
+    `<Override PartName="/word/header1.xml" ContentType="${word}.header+xml"/><Override PartName="/word/footer1.xml" ContentType="${word}.footer+xml"/>` +
     `<Override PartName="/word/document.xml" ContentType="${word}.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="${word}.styles+xml"/><Override PartName="/word/numbering.xml" ContentType="${word}.numbering+xml"/><Override PartName="/word/settings.xml" ContentType="${word}.settings+xml"/><Override PartName="/word/fontTable.xml" ContentType="${word}.fontTable+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/></Types>`;
 }
 
 const ROOT_RELS = XML_HEAD + `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/></Relationships>`;
 
+// ── Page furniture (Infinigate patch) ──────────────────────────────────────
+// Every page carries the Infinigate wordmark over a coral rule, and a footer with the name and the
+// page number. The logo is the official SVG with a transparent PNG beside it for readers that
+// cannot draw SVG (Word 2016+ and 365, Pages and LibreOffice can).
+const LOGO_HEIGHT_EMU = 274320; // 0.3 in
+const A_NS = "http://schemas.openxmlformats.org/drawingml/2006/main";
+const HEADER_RELS = XML_HEAD + `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${REL_IMAGE}" Target="media/logo-fallback.png"/><Relationship Id="rId2" Type="${REL_IMAGE}" Target="media/logo.svg"/></Relationships>`;
+
+function headerXml(): string {
+  const cy = LOGO_HEIGHT_EMU;
+  const cx = Math.round(cy * LOGO_ASPECT);
+  const name = "Infinigate logo";
+  const drawing = `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:docPr id="1" name="${name}" descr="Infinigate"/><wp:cNvGraphicFramePr><a:graphicFrameLocks xmlns:a="${A_NS}" noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic xmlns:a="${A_NS}"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="1" name="${name}" descr="Infinigate"/><pic:cNvPicPr><a:picLocks noChangeAspect="1"/></pic:cNvPicPr></pic:nvPicPr><pic:blipFill><a:blip r:embed="rId1"><a:extLst><a:ext uri="{96DAC541-7B7A-43D3-8B79-37D633B846F1}"><asvg:svgBlip xmlns:asvg="http://schemas.microsoft.com/office/drawing/2016/SVG/main" r:embed="rId2"/></a:ext></a:extLst></a:blip><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr bwMode="auto"><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
+  return XML_HEAD + `<w:hdr ${DOC_NS}><w:p><w:pPr><w:pBdr><w:bottom w:val="single" w:sz="12" w:space="6" w:color="${ACCENT}"/></w:pBdr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr>${drawing}</w:p></w:hdr>`;
+}
+
+function footerXml(): string {
+  const rPr = `<w:rPr><w:color w:val="${MUTED}"/><w:sz w:val="16"/><w:szCs w:val="16"/></w:rPr>`;
+  return XML_HEAD + `<w:ftr ${DOC_NS}><w:p><w:pPr><w:tabs><w:tab w:val="right" w:pos="${CONTENT_TWIPS}"/></w:tabs><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:r>${rPr}<w:t>Infinigate</w:t></w:r><w:r>${rPr}<w:tab/></w:r><w:fldSimple w:instr=" PAGE "><w:r>${rPr}<w:t>1</w:t></w:r></w:fldSimple></w:p></w:ftr>`;
+}
+
 function documentRelsXml(relationships: Relationship[]): string {
   const office = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
-  const fixed = `<Relationship Id="rId1" Type="${office}/styles" Target="styles.xml"/><Relationship Id="rId2" Type="${office}/numbering" Target="numbering.xml"/><Relationship Id="rId3" Type="${office}/settings" Target="settings.xml"/><Relationship Id="rId4" Type="${office}/fontTable" Target="fontTable.xml"/>`;
+  const fixed = `<Relationship Id="rId1" Type="${office}/styles" Target="styles.xml"/><Relationship Id="rId2" Type="${office}/numbering" Target="numbering.xml"/><Relationship Id="rId3" Type="${office}/settings" Target="settings.xml"/><Relationship Id="rId4" Type="${office}/fontTable" Target="fontTable.xml"/><Relationship Id="rId5" Type="${office}/header" Target="header1.xml"/><Relationship Id="rId6" Type="${office}/footer" Target="footer1.xml"/>`;
   return XML_HEAD + `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${fixed}${relationships.map((r) =>
     `<Relationship Id="${r.id}" Type="${r.type}" Target="${xmlAttr(r.target)}"${r.external ? ` TargetMode="External"` : ""}/>`).join("")}</Relationships>`;
 }
@@ -1558,7 +1583,7 @@ export function documentToDocx(source: DocxSource, settings: DocxSettings = {}):
   // The page sets its first block flush with the top (`.editor > :first-child`).
   if (writer.out[0]!.startsWith("<w:p>")) writer.out[0] = paragraphWithSpacing(writer.out[0]!, { before: 0 });
   const body = writer.out.join("");
-  const sectPr = `<w:sectPr><w:pgSz w:w="${PAGE.w}" w:h="${PAGE.h}"/><w:pgMar w:top="${PAGE.margin}" w:right="${PAGE.margin}" w:bottom="${PAGE.margin}" w:left="${PAGE.margin}" w:header="720" w:footer="720" w:gutter="0"/><w:cols w:space="720"/></w:sectPr>`;
+  const sectPr = `<w:sectPr><w:headerReference w:type="default" r:id="rId5"/><w:footerReference w:type="default" r:id="rId6"/><w:pgSz w:w="${PAGE.w}" w:h="${PAGE.h}"/><w:pgMar w:top="${PAGE.margin}" w:right="${PAGE.margin}" w:bottom="${PAGE.margin}" w:left="${PAGE.margin}" w:header="720" w:footer="720" w:gutter="0"/><w:cols w:space="720"/></w:sectPr>`;
   const fonts = new Set([writer.face.font, MONO_FONT, "Arial"]);
   if (writer.checkboxes) fonts.add("MS Gothic");
   for (const m of body.matchAll(/w:ascii="([^"]+)"/g)) fonts.add(decodeEntities(m[1]!));
@@ -1573,6 +1598,11 @@ export function documentToDocx(source: DocxSource, settings: DocxSettings = {}):
     { name: "word/settings.xml", data: SETTINGS_XML },
     { name: "word/fontTable.xml", data: fontTableXml(fonts) },
     { name: "word/_rels/document.xml.rels", data: documentRelsXml(writer.relationships) },
+    { name: "word/header1.xml", data: headerXml() },
+    { name: "word/_rels/header1.xml.rels", data: HEADER_RELS },
+    { name: "word/footer1.xml", data: footerXml() },
+    { name: "word/media/logo.svg", data: new Blob([bytesFromBase64(LOGO_POSITIVE_BASE64)]).stream() },
+    { name: "word/media/logo-fallback.png", data: new Blob([bytesFromBase64(TRANSPARENT_PNG_BASE64)]).stream() },
     ...writer.media.map((m) => ({ name: "word/media/" + m.name, data: new Blob([m.bytes]).stream() })),
   ];
   return createZip(entries);

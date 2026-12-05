@@ -33,6 +33,7 @@ import { escapeHtml, inlineMarkdown, isCodeEditorHtml, normalizeHref, parseTsv, 
 import { MARK_TAGS, VOID_TAGS, mergeBlockHtml } from "./lib/merge.ts";
 import { codeFence } from "./lib/markdown.ts";
 import { OUTFIT_FONT_FACE } from "./lib/outfit-font.ts";
+import { LOGO_NEGATIVE_BASE64, LOGO_POSITIVE_BASE64 } from "./lib/brand-logo.ts";
 import {
   type ElChild,
   DEFAULT_IMAGE_LIMITS,
@@ -217,6 +218,7 @@ ${OUTFIT_FONT_FACE}
   --font-serif: "Iowan Old Style", Charter, "Bitstream Charter", "Sitka Text", Cambria, Georgia, ui-serif, serif;
   --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Code", Menlo, Consolas, monospace;
   --bar-h: 48px;
+  --brand-logo: url("data:image/svg+xml;base64,${LOGO_POSITIVE_BASE64}");
   ${paletteCss.light}
 }
 @media screen and (prefers-color-scheme: dark) {
@@ -241,6 +243,7 @@ ${OUTFIT_FONT_FACE}
     --tip-bg: #fcfcfc;
     --tip-text: #153447;
     --shadow-pop: 0 0 0 0.5px rgba(255,255,255,0.12), 0 14px 36px -6px rgba(0,0,0,0.6);
+    --brand-logo: url("data:image/svg+xml;base64,${LOGO_NEGATIVE_BASE64}");
     ${paletteCss.dark}
   }
 }
@@ -383,6 +386,14 @@ body.doc-paused .tbl-focus, body.doc-paused .image-controls { display: none !imp
   transition: max-width .32s var(--ease);
 }
 .page.wide { --measure: 980px; }
+/* The Infinigate wordmark over a coral rule, at the head of every document: on screen, in the HTML
+   and PDF exports. It sits outside the editor, so it is never part of the document's blocks. */
+.page::before {
+  content: ""; display: block; box-sizing: content-box;
+  height: 36px; padding-bottom: 12px; margin: 28px var(--gutter) 0;
+  background: var(--brand-logo) left top / auto 36px no-repeat;
+  border-bottom: 2px solid var(--accent);
+}
 .page[data-font="serif"] { --doc-font: var(--font-serif); --doc-size: 18px; --doc-lh: 1.6; }
 .page[data-font="mono"] { --doc-font: var(--font-mono); --doc-size: 14.5px; --doc-lh: 1.7; }
 
@@ -668,6 +679,7 @@ ${paletteCss.classes}
 html.document-export, html.document-export body { height: auto; overflow: visible; background: #fcfcfc; }
 html.document-export .canvas { position: static; overflow: visible; }
 html.document-export .page { max-width: none; }
+html.document-export .page::before { margin: 0 0 28px; }
 html.document-export .editor { min-height: 0; padding: 0; font-size: calc(var(--doc-size) * .72); }
 html.document-export .editor h1, html.document-export .editor h2, html.document-export .editor h3 { break-after: avoid-page; }
 html.document-export .editor img, html.document-export .editor pre, html.document-export .editor blockquote { break-inside: avoid-page; }
@@ -679,6 +691,7 @@ html.document-export .editor img, html.document-export .editor pre, html.documen
   .bar, .outline, .image-controls, .pop, .tip, .sheet-overlay, .skeleton { display: none !important; }
   .editor [data-ph]::after, .editor:empty::before { content: none !important; }
   .page { max-width: none; }
+  .page::before { margin: 0 0 28px; }
   .editor { min-height: 0; padding: 0; font-size: calc(var(--doc-size) * .72); }
   .editor h1, .editor h2, .editor h3 { break-after: avoid-page; }
   .editor img, .editor pre, .editor blockquote { break-inside: avoid-page; }

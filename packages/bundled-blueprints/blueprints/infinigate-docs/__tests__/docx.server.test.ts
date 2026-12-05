@@ -77,11 +77,47 @@ describe("Word export", () => {
     const { entries, part } = await exportDocx(["<p>Plan</p>", "<p>Hello</p>"]);
     expect([...entries.keys()].toSorted()).toEqual([
       "[Content_Types].xml", "_rels/.rels", "docProps/app.xml", "docProps/core.xml", "word/_rels/document.xml.rels",
-      "word/document.xml", "word/fontTable.xml", "word/numbering.xml", "word/settings.xml", "word/styles.xml",
+      "word/_rels/header1.xml.rels", "word/document.xml", "word/fontTable.xml", "word/footer1.xml", "word/header1.xml",
+      "word/media/logo-fallback.png", "word/media/logo.svg", "word/numbering.xml", "word/settings.xml", "word/styles.xml",
     ]);
     expect(part("docProps/core.xml")).toContain("<dc:title>Plan</dc:title>");
     expect(part("[Content_Types].xml")).toContain('PartName="/word/document.xml"');
     expect(part("_rels/.rels")).toContain('Target="word/document.xml"');
+  });
+
+  it("puts the Infinigate logo over a coral rule in the header, and the page number in the footer", async () => {
+    const { entries, part } = await exportDocx(["<h1>Plan</h1>", "<p>Hello</p>"]);
+    const header = part("word/header1.xml");
+    // The official SVG, with a transparent PNG beside it for readers that cannot draw SVG.
+    expect(header).toContain('<asvg:svgBlip');
+    expect(header).toContain('w:color="ED5740"');
+    expect(part("word/_rels/header1.xml.rels")).toContain('Target="media/logo.svg"');
+    expect(decoder.decode(entries.get("word/media/logo.svg")!.subarray(0, 80))).toContain("<svg");
+    expect([...entries.get("word/media/logo-fallback.png")!.subarray(1, 4)]).toEqual([0x50, 0x4e, 0x47]);
+    const footer = part("word/footer1.xml");
+    expect(footer).toContain("Infinigate");
+    expect(footer).toContain('w:instr=" PAGE "');
+    // The section points at both, and the package declares their types.
+    const document = part("word/document.xml");
+    expect(document).toContain('<w:sectPr><w:headerReference w:type="default" r:id="rId5"/><w:footerReference w:type="default" r:id="rId6"/>');
+    const rels = part("word/_rels/document.xml.rels");
+    expect(rels).toContain('Id="rId5"');
+    expect(rels).toContain('Target="header1.xml"');
+    const types = part("[Content_Types].xml");
+    expect(types).toContain('Extension="svg" ContentType="image/svg+xml"');
+    expect(types.match(/Extension="png"/g)).toHaveLength(1);
+    expect(types).toContain('PartName="/word/header1.xml"');
+    // Every XML part is well-formed.
+    for (const name of ["word/header1.xml", "word/footer1.xml", "word/_rels/header1.xml.rels", "[Content_Types].xml", "word/_rels/document.xml.rels"]) {
+      const xml = part(name).replace(/<\?xml[^>]*\?>/, "");
+      const stack: string[] = [];
+      for (const [, closing, tag, selfClosing] of xml.matchAll(/<(\/?)([A-Za-z][\w:.-]*)(?:\s(?:"[^"]*"|'[^']*'|[^>"'])*?)?(\/?)>/g)) {
+        if (selfClosing) continue;
+        if (!closing) stack.push(tag!);
+        else expect(stack.pop(), name).toBe(tag);
+      }
+      expect(stack, name).toEqual([]);
+    }
   });
 
   it("titles the document by its first line, not the stored title no editor shows", async () => {
@@ -203,7 +239,8 @@ describe("Word export", () => {
       `<p><img class="doc-image" src="${PNG}" alt="Dot" style="width:350px;height:auto;"></p>`,
       '<p><img src="https://evil.example/x.png" alt="remote"><img src="data:image/png;base64,!!!!" alt="broken"></p>',
     ]);
-    expect([...entries.keys()].filter((name) => name.startsWith("word/media/"))).toEqual(["word/media/image1.png"]);
+    // The logo's two files (Infinigate header) come with the body's one image.
+    expect([...entries.keys()].filter((name) => name.startsWith("word/media/")).toSorted()).toEqual(["word/media/image1.png", "word/media/logo-fallback.png", "word/media/logo.svg"]);
     expect([...entries.get("word/media/image1.png")!]).toEqual([...Buffer.from(PNG_BASE64, "base64")]);
     const rid = attr(document, /<a:blip r:embed="([^"]+)"/);
     expect(part("word/_rels/document.xml.rels")).toContain(`Id="${rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image1.png"`);
@@ -220,7 +257,7 @@ describe("Word export", () => {
   it("writes a WebP image as its alt text, which Word cannot display", async () => {
     const webp = "data:image/webp;base64,UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQ//73v/+BiOh/AAA=";
     const { entries, document } = await exportDocx([`<p><img class="doc-image" src="${webp}" alt="Chart"></p>`]);
-    expect([...entries.keys()].filter((name) => name.startsWith("word/media/"))).toEqual([]);
+    expect([...entries.keys()].filter((name) => name.startsWith("word/media/") && !name.includes("logo"))).toEqual([]);
     expect(textOf(paragraph(document, "[Chart]"))).toBe("[Chart]");
   });
 
