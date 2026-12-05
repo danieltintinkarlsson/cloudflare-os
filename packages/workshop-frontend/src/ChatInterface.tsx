@@ -358,9 +358,10 @@ function getStoredShowThinkingTraces(): boolean {
   try {
     // Clean up the key this setting replaced.
     window.localStorage.removeItem("expandReasoningByDefault");
-    return window.localStorage.getItem(SHOW_THINKING_TRACES_KEY) !== "false";
+    // Infinigate: thinking traces are hidden until a user turns them on ("Show thinking").
+    return window.localStorage.getItem(SHOW_THINKING_TRACES_KEY) === "true";
   } catch {
-    return true;
+    return false;
   }
 }
 

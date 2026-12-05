@@ -104,7 +104,7 @@ export const ChatComposer = ({
   chatKey,
   onStop,
   queuedSteers,
-  showThinkingTraces = true,
+  showThinkingTraces = false,
   onToggleThinkingTraces,
 }: {
   createCapsuleGatekeeper: (
