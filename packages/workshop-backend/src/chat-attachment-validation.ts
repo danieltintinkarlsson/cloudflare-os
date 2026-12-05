@@ -1,10 +1,11 @@
 import { isTextLikeAttachmentMimeType } from "@gadgets/workshop-shared/api";
 import { PDF_MIME_TYPE } from "./chat-attachment-pdf";
 
-// A conservative per-file size that model APIs generally accept; providers' own limits vary by
-// API and model, and some may be lower. Mirrored by the frontend's MAX_CHAT_ATTACHMENT_BYTES
-// (prepareChatAttachment.ts).
-const MAX_CHAT_ATTACHMENT_BYTES = 4 * 1024 * 1024;
+// Infinigate raised this from 4 MB to 15 MB, and the per-message total (overseer.ts) from 5 MB to
+// 20 MB, which stays under Anthropic's 32 MB request cap once base64-encoded. Providers' own limits
+// vary by API and model, and some may be lower (Anthropic takes images only up to 5 MB). Mirrored
+// by the frontend's MAX_CHAT_ATTACHMENT_BYTES (prepareChatAttachment.ts).
+const MAX_CHAT_ATTACHMENT_BYTES = 15 * 1024 * 1024;
 
 const IMAGE_SIGNATURES = new Map<string, readonly (number | null)[]>([
   ["image/jpeg", [0xFF, 0xD8, 0xFF]],

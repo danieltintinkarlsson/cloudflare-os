@@ -87,8 +87,8 @@ describe("canInlineChatAttachmentImage", () => {
 
 describe("assertChatAttachmentSize", () => {
   it("enforces the per-file byte limit of 4 MiB", () => {
-    assertChatAttachmentSize(4 * 1024 * 1024);
-    expect(() => assertChatAttachmentSize(4 * 1024 * 1024 + 1))
+    assertChatAttachmentSize(15 * 1024 * 1024);
+    expect(() => assertChatAttachmentSize(15 * 1024 * 1024 + 1))
       .toThrow("Chat attachment is too large.");
   });
 });

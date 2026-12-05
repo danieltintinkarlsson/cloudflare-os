@@ -207,7 +207,7 @@ describe("scratch worktree attachment ingress", () => {
       [{oid: small.oid, mimeType: "text/plain", name: "seed.txt"}]);
     const text = "first line\nneedle\n" + "padding\n".repeat(524286);
     // Exact upload cap, with short lines so the model requests only a small window.
-    const bytes = new TextEncoder().encode(text.padEnd(4 * 1024 * 1024, "x").slice(0, 4 * 1024 * 1024));
+    const bytes = new TextEncoder().encode(text.padEnd(15 * 1024 * 1024, "x").slice(0, 15 * 1024 * 1024));
     const ref = await impl.gitCache.writeBlob(bytes);
     await impl.sendChatMessage(user, {profile: USER}, chatId, "Inspect", undefined,
       [{oid: ref.oid, mimeType: "text/plain", name: "large.txt"}]);
@@ -310,8 +310,11 @@ describe("scratch worktree attachment ingress", () => {
     }),
   );
 
-  it.each([512 * 1024 + 1, 4 * 1024 * 1024].flatMap(size =>
-    [false, true].flatMap(existing => ["blob", "legacy"].map(source => ({size, existing, source})))))(
+  // The legacy staged path keeps a file in one SQLite row, which cannot hold more than 4 MB (the
+  // old cap); only the blob path, which current clients use, takes the full 15 MB.
+  it.each([[512 * 1024 + 1, ["blob", "legacy"]], [15 * 1024 * 1024, ["blob"]]]
+    .flatMap(([size, sources]) => [false, true].flatMap(existing =>
+      (sources as string[]).map(source => ({size: size as number, existing, source})))))(
     "projects $size-byte text uploads (existing worktree: $existing, $source)", ({size, existing, source}) => inKernel(crypto.randomUUID(), async impl => {
     const user = env.TEST_USER.getByName(crypto.randomUUID());
     const stage = async (data: Uint8Array, name: string) => {
@@ -692,7 +695,7 @@ describe("scratch worktree attachment ingress", () => {
     await expect(impl.newChat(user, {profile: USER}, "Missing blob", undefined,
       [{oid: "a".repeat(40), mimeType: "application/octet-stream"}]))
       .rejects.toThrow("Unknown Git blob");
-    const tooBig = await impl.gitCache.writeBlob(new Uint8Array(4 * 1024 * 1024 + 1));
+    const tooBig = await impl.gitCache.writeBlob(new Uint8Array(15 * 1024 * 1024 + 1));
     // Refused by its size alone: none of its chunks is read.
     const record = impl.storage.gitObjects.get(tooBig.oid)!;
     if (!("chunks" in record)) throw new Error("expected a chunked blob");
