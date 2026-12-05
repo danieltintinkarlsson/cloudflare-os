@@ -1,0 +1,22 @@
+{
+  "$comment": "Infinigate's document format. A fork of Workspace Docs (format.document) with the look of the Infinigate partner infosheets: Foundation Blue and coral, Outfit, tinted table headers, and ready-made infosheet / datasheet starting points. It keeps the generic output id (\"document\"), so the Outputs page groups it with the stock Docs. In /admin > Formats, promote this one and remove \"Workspace Docs\" so people get a single New Doc entry.",
+  "blueprintId": "format.infinigate-docs",
+  "title": "Infinigate Docs",
+  "description": "Use to write, format, and edit Infinigate-branded documents, interactively or with natural language: partner infosheets, datasheets and price lists in Foundation Blue and coral with Outfit, with tables for comparisons and pricing.",
+  "output": {
+    "id": "document",
+    "noun": "Doc",
+    "plural": "Docs",
+    "icon": "fileText"
+  },
+  "author": {
+    "type": "user",
+    "name": "Infinigate",
+    "id": "infinigate-os"
+  },
+  "revision": 1,
+  "created": "2026-12-05T00:00:00.000Z",
+  "version": 1,
+  "lastUpdated": "2026-12-05T00:00:00.000Z",
+  "bindings": {}
+}
