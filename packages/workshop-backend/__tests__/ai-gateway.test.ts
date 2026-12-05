@@ -8,6 +8,7 @@ import { DEFAULT_ADMIN_CONFIG, type AdminConfig } from "../src/storage-schema/ad
 import {
   AiGatewayConfig,
   AiGatewayLogRetryableError,
+  DIRECT_PROVIDERS,
   GatewayModels,
   gatewayModelConfig,
   gatewayRunConfig,
@@ -769,7 +770,8 @@ describe("GatewayModels", () => {
   // provider is routable but takes no added model: the router is its one model.
   it.each(Object.keys(SUGGESTED_MODELS) as AiModelProvider[])(
       "offers an added model on %s only if the gateway can route it", (provider) => {
-    const unroutable = (() => {
+    // A direct provider (ollama) never goes through the gateway, so getModel() no longer refuses it.
+    const unroutable = DIRECT_PROVIDERS.includes(provider) || (() => {
       try {
         getModel(gatewayEnv(provider), { provider, model: "test-model", apiToken: "" }, USER);
         return false;

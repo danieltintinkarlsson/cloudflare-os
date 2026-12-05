@@ -798,6 +798,12 @@ export function getModel(env: Cloudflare.Env, config: AiModelConfig,
         options.sessionAffinity);
   }
 
+  // Ollama has no AI Gateway route, so it always runs direct with the config's own URL, token and
+  // headers, also when a platform gateway is configured (Infinigate patch).
+  if (config.provider === "ollama") {
+    return getModelDirect(config, options.sessionAffinity);
+  }
+
   // Otherwise: when a platform AI Gateway is configured, route through it (platform-funded free
   // tier). The config's apiToken/apiUrl/extraHeaders are ignored in that mode.
   let gwConfig = getAiGatewayConfig(env);

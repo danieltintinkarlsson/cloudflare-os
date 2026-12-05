@@ -253,11 +253,19 @@ describe("getModel AI Gateway routing", () => {
     expect(request.headers.get("x-session-affinity")).toBe("session-a");
   }, 15000);
 
-  // The environment's providers are not all a deployment enables, so the refusal lists none.
-  it("refuses a provider the gateway has no route for", () => {
-    expect(() => getModel(env({ CF_AI_GATEWAY_PROVIDERS: "anthropic,ollama" }),
-        { provider: "ollama", model: "llama3", apiToken: "" }, INITIATOR))
-        .toThrow(new Error('Provider "ollama" is not supported through AI Gateway.'));
+  // Ollama has no gateway route, so it runs direct with its own URL and headers even when a
+  // platform gateway is configured (Infinigate patch).
+  it("runs Ollama direct with its own URL and headers, bypassing a configured gateway", async () => {
+    const handle = getModel(env({ CF_AI_GATEWAY_PROVIDERS: "anthropic" }),
+        { provider: "ollama", model: "qwen3:14b", apiToken: "", apiUrl: "https://ollama.example.com",
+          extraHeaders: { "CF-Access-Client-Id": "id", "CF-Access-Client-Secret": "secret" } },
+        INITIATOR);
+    expect(handle.model.baseUrl).toBe("https://ollama.example.com/v1");
+    const request = await captureRequest(handle);
+    expect(request.url).toBe("https://ollama.example.com/v1/chat/completions");
+    expect(request.headers.get("cf-access-client-id")).toBe("id");
+    expect(request.headers.get("cf-access-client-secret")).toBe("secret");
+    expect(request.headers.get("authorization")).toBeNull();
   });
 
   describe("the Auto Router model", () => {

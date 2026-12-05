@@ -288,9 +288,11 @@ describe("UserDurableObject gateway model modes", () => {
         () => inGatewayUser(async user => {
       await expect(user.addModel(PROFILE, CONFIG)).rejects.toThrow(providerUnavailable("openai"));
       expect(storedModel(user, PROFILE.id)).toBeUndefined();
-      // An admin's listing of a provider AI Gateway does not serve enables nothing.
-      const ollama = { provider: "ollama" as const, model: "llama", apiToken: "" };
-      await expect(user.addModel(PROFILE, ollama)).rejects.toThrow(providerUnavailable("ollama"));
+      // Ollama is not served by AI Gateway, but a hand-added one runs direct (Infinigate patch).
+      const ollama = { provider: "ollama" as const, model: "llama", apiToken: "",
+                       apiUrl: "https://ollama.example.com" };
+      await user.addModel({ ...PROFILE, id: "ollama-model" }, ollama);
+      expect(storedModel(user, "ollama-model")).toMatchObject({ config: ollama });
       // Nor is the Auto Router's, whose one model is the deployment's.
       const auto =
           { provider: "cloudflare-auto-router" as const, model: "cloudflare/auto", apiToken: "" };

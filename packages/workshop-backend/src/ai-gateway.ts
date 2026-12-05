@@ -22,6 +22,13 @@ const GATEWAY_PROVIDERS: ReadonlySet<string> = new Set<AiModelProvider>([
   "anthropic", "openai", "google", "cloudflare", "cloudflare-auto-router",
 ]);
 
+/**
+ * Providers AI Gateway cannot serve but that a hand-added model may still use in gateway mode: such
+ * a model bypasses the gateway and calls its own URL with its own credentials (see getModel()).
+ * Infinigate patch, so a local Ollama behind a tunnel works beside the gateway.
+ */
+export const DIRECT_PROVIDERS: readonly AiModelProvider[] = ["ollama"];
+
 /** The providers a model may be added under: the gateway's, less Auto Router's, which has one. */
 const ADDABLE_PROVIDERS: ReadonlySet<string> =
     new Set([...GATEWAY_PROVIDERS].filter(provider => provider !== "cloudflare-auto-router"));
