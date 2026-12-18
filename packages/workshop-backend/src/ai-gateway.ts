@@ -1,11 +1,14 @@
 import {
-  AdminGatewayProvider, AdminModel, AiChatAuthorInfo, AiModelConfig, AiModelProvider,
+  AdminGatewayProvider, AdminModel, AdminModelConnection, AiChatAuthorInfo, AiModelConfig, AiModelProvider,
   AutoRouterPool, GatewayModel, GatewayModelMode, HTTPS_ONLY_PROVIDERS, ModelKind, ReasoningLevel,
   SUGGESTED_MODELS, modelKind,
 } from "@gadgets/workshop-shared/api";
 import { readAdminConfig } from "./admin-config.js";
+import { createWorkshopLogger } from "./observability.js";
 import type { AdminConfig } from "./storage-schema/admin-settings-storage.js";
 import type { UserAiModelRecord } from "./storage-schema/user-storage.js";
+
+const logger = createWorkshopLogger("workshop.ai.gateway");
 
 // The model used for quick tasks like title generation in AI Gateway mode while the user has
 // chosen none, and always on a deployment that applies Cloudflare usage limits.
@@ -29,6 +32,88 @@ const GATEWAY_PROVIDERS: ReadonlySet<string> = new Set<AiModelProvider>([
  */
 export const DIRECT_PROVIDERS: readonly AiModelProvider[] = ["ollama"];
 
+/**
+ * The providers a central connection may speak (Infinigate patch): an Ollama server, or an
+ * OpenAI-compatible API, OpenAI's own included. A model added over a connection never rides AI
+ * Gateway, so these are served whether or not the gateway enables or serves the provider.
+ */
+export const CENTRAL_PROVIDERS: readonly AiModelProvider[] = ["ollama", "openai"];
+
+/**
+ * A central connection: where and how a model added over it is called. Defined by the
+ * deployment's environment (CENTRAL_MODEL_CONNECTIONS), never by the admin UI, so that its
+ * credentials never reach the admin config, its KV mirror, its audit log or a browser.
+ */
+export type CentralConnection = {
+  readonly provider: AiModelProvider;
+  readonly apiUrl: string;
+  /** Empty when the server needs no key, or a header in `headers` carries its credential. */
+  readonly apiToken: string;
+  /** Sent with every request, e.g. a Cloudflare Access service token's two headers. */
+  readonly headers: Readonly<Record<string, string>>;
+};
+
+/**
+ * The connections `raw` (CENTRAL_MODEL_CONNECTIONS: an object, or one as a JSON string) defines,
+ * by name. An entry that is not well-formed is left out and its name logged, without its content;
+ * a value that is not an object defines none.
+ */
+export function parseCentralConnections(raw: unknown): ReadonlyMap<string, CentralConnection> {
+  let connections = new Map<string, CentralConnection>();
+  if (raw === undefined || raw === null || raw === "") return connections;
+  let value: unknown = raw;
+  if (typeof raw === "string") {
+    try {
+      value = JSON.parse(raw);
+    } catch {
+      logger.error("CENTRAL_MODEL_CONNECTIONS is not JSON; ignoring it",
+          { event: "central.connections.invalid" });
+      return connections;
+    }
+  }
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    logger.error("CENTRAL_MODEL_CONNECTIONS is not a JSON object; ignoring it",
+        { event: "central.connections.invalid" });
+    return connections;
+  }
+  for (let [name, entry] of Object.entries(value)) {
+    let connection = parseCentralConnection(entry);
+    if (name.trim() === name && name !== "" && name.length <= 100 && connection) {
+      connections.set(name, connection);
+    } else {
+      logger.error(`CENTRAL_MODEL_CONNECTIONS entry "${name.slice(0, 100)}" is not valid; ` +
+          "leaving it out", { event: "central.connections.invalid" });
+    }
+  }
+  return connections;
+}
+
+function parseCentralConnection(entry: unknown): CentralConnection | undefined {
+  if (!entry || typeof entry !== "object") return undefined;
+  let { provider, apiUrl, apiToken, headers } = entry as Record<string, unknown>;
+  if (!CENTRAL_PROVIDERS.includes(provider as AiModelProvider)) return undefined;
+  if (typeof apiUrl !== "string") return undefined;
+  try {
+    // A key and credential headers travel with every request, so plain HTTP is not offered.
+    if (new URL(apiUrl).protocol !== "https:") return undefined;
+  } catch {
+    return undefined;
+  }
+  if (apiToken !== undefined && typeof apiToken !== "string") return undefined;
+  let parsedHeaders: Record<string, string> = {};
+  if (headers !== undefined) {
+    if (!headers || typeof headers !== "object" || Array.isArray(headers)) return undefined;
+    for (let [header, headerValue] of Object.entries(headers)) {
+      if (typeof headerValue !== "string") return undefined;
+      parsedHeaders[header] = headerValue;
+    }
+  }
+  return {
+    provider: provider as AiModelProvider, apiUrl: apiUrl.trim(),
+    apiToken: apiToken ?? "", headers: parsedHeaders,
+  };
+}
+
 /** The providers a model may be added under: the gateway's, less Auto Router's, which has one. */
 const ADDABLE_PROVIDERS: ReadonlySet<string> =
     new Set([...GATEWAY_PROVIDERS].filter(provider => provider !== "cloudflare-auto-router"));
@@ -50,8 +135,24 @@ function tokenLimits({ contextWindow, outputLimit }
   return outputLimit === undefined ? { contextWindow } : { contextWindow, outputLimit };
 }
 
-/** The config a gateway model runs with, before what its admin set for it. */
-export function gatewayModelConfig(model: AdminModel): AiModelConfig {
+/**
+ * The config a gateway model runs with, before what its admin set for it. A model added over a
+ * central connection (`connection`) carries that connection's URL and credentials and runs direct.
+ */
+export function gatewayModelConfig(model: AdminModel, connection?: CentralConnection)
+    : AiModelConfig {
+  if (connection) {
+    return {
+      provider: model.provider,
+      model: model.id,
+      apiToken: connection.apiToken,
+      apiUrl: connection.apiUrl,
+      ...(Object.keys(connection.headers).length > 0
+          ? { extraHeaders: { ...connection.headers } } : {}),
+      direct: true,
+      ...tokenLimits(model),
+    };
+  }
   return {
     provider: model.provider,
     model: model.id,
@@ -73,9 +174,10 @@ export function gatewayModelConfig(model: AdminModel): AiModelConfig {
  * here, so that the test asks what the added model would be asked.
  */
 export function gatewayRunConfig(model: AdminModel, reasoning: ReasoningLevel | null,
-                                 budget?: number, pool?: AutoRouterPool): AiModelConfig {
+                                 budget?: number, pool?: AutoRouterPool,
+                                 connection?: CentralConnection): AiModelConfig {
   return {
-    ...gatewayModelConfig(model),
+    ...gatewayModelConfig(model, connection),
     ...(model.behavesLike !== undefined ? { behavesLike: model.behavesLike } : {}),
     ...(model.capabilities !== undefined ? { capabilities: model.capabilities } : {}),
     ...(reasoning !== null ? { reasoning } : {}),
@@ -110,6 +212,8 @@ export class AiGatewayConfig {
   readonly binding?: Ai;
   /** The providers CF_AI_GATEWAY_PROVIDERS lists, which an admin can add to (see GatewayModels). */
   readonly providers: Set<string>;
+  /** The central connections the environment defines, by name (Infinigate patch). */
+  readonly connections: ReadonlyMap<string, CentralConnection>;
 
   constructor(env: Cloudflare.Env) {
     this.gateway = env.CF_AI_GATEWAY!;
@@ -135,6 +239,7 @@ export class AiGatewayConfig {
           "with --use-workers-ai-binding) or set CF_AI_GATEWAY_API_TOKEN (a Run + Read token).");
     }
     this.sameAccountGateway = this.binding ? this.gateway : undefined;
+    this.connections = parseCentralConnections(env.CENTRAL_MODEL_CONNECTIONS);
     this.providers = new Set(
       (env.CF_AI_GATEWAY_PROVIDERS || "").split(",").map(s => s.trim()).filter(s => s !== "")
     );
@@ -225,6 +330,8 @@ export class GatewayModels {
    */
   readonly userModels: boolean;
   readonly #byId = new Map<string, AdminModel>();
+  /** The connection of each model added over one, by model ID. Holds credentials: never listed. */
+  readonly #connectionOf = new Map<string, CentralConnection>();
   /** The stored added models, including the ones this table leaves out. */
   readonly #added: readonly GatewayModel[];
   /** The reasoning level of a model whose settings give none. */
@@ -245,6 +352,7 @@ export class GatewayModels {
     this.#defaultReasoning = config.defaultReasoning;
     this.#providerOrder = [...new Set([
       ...config.providerOrder, ...Object.keys(SUGGESTED_MODELS) as AiModelProvider[],
+      ...CENTRAL_PROVIDERS,
     ])];
     let add = (model: GatewayModel, defaultMode: GatewayModelMode, added: boolean) => {
       if (this.#byId.has(model.id)) return;
@@ -273,8 +381,23 @@ export class GatewayModels {
       for (let model of config.addedModels) {
         // A gateway model is looked up by ID alone, so the catalog wins an ID it lists under any
         // provider, whether or not the gateway enables that one.
-        if (model.provider === provider && !isCatalogModel(model.id)) add(model, "enabled", true);
+        if (model.provider === provider && !model.connection && !isCatalogModel(model.id)) {
+          add(model, "enabled", true);
+        }
       }
+    }
+    // The models added over a central connection run on it alone, so they are offered whether or
+    // not the gateway enables their provider. One whose connection the environment no longer
+    // defines, or defines for another provider, is left out, as one of a provider that is off is.
+    for (let model of config.addedModels) {
+      let connection = model.connection === undefined
+          ? undefined : gateway.connections.get(model.connection);
+      if (!connection || connection.provider !== model.provider || isCatalogModel(model.id) ||
+          this.#byId.has(model.id)) {
+        continue;
+      }
+      this.#connectionOf.set(model.id, connection);
+      add(model, "enabled", true);
     }
     // The models a provider's order lists come first, in its order. The sort is stable, so the
     // rest keep their places after them.
@@ -342,7 +465,14 @@ export class GatewayModels {
     return gatewayRunConfig(model, model.settings?.reasoning ?? this.#defaultReasoning,
         model.settings?.compactionInputBudget,
         model.provider === "cloudflare-auto-router"
-            ? this.autoRouterPool(model.settings?.allowedModels) : undefined);
+            ? this.autoRouterPool(model.settings?.allowedModels) : undefined,
+        this.#connectionOf.get(id));
+  }
+
+  /** The central connections an admin can add a model over, without their credentials. */
+  get connectionViews(): AdminModelConnection[] {
+    return [...this.gateway.connections].map(([name, { provider, apiUrl }]) =>
+        ({ name, provider, apiUrl }));
   }
 
   /**
@@ -389,6 +519,23 @@ export class GatewayModels {
    * lists under any provider is taken, as is that of a stored added model this table leaves out.
    */
   assertAddable(model: GatewayModel): void {
+    if (model.connection !== undefined) {
+      let connection = this.gateway.connections.get(model.connection);
+      if (!connection) {
+        throw new Error(`No central connection named "${model.connection}" is defined on this ` +
+            "deployment.");
+      }
+      if (connection.provider !== model.provider) {
+        throw new Error(`The "${model.connection}" connection speaks provider ` +
+            `"${connection.provider}", not "${model.provider}".`);
+      }
+      // The connection runs it, not the gateway, so the gateway's providers don't apply.
+      if (isCatalogModel(model.id)) throw new Error(`"${model.id}" is already a suggested model.`);
+      if (this.#added.some(added => added.id === model.id)) {
+        throw new Error(`"${model.id}" is already an added model.`);
+      }
+      return;
+    }
     assertGatewayProvider(model.provider);
     if (!ADDABLE_PROVIDERS.has(model.provider)) {
       throw new Error(`Models can't be added under provider "${model.provider}".`);

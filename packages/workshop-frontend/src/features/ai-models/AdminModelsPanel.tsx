@@ -287,6 +287,8 @@ export const AdminModelsPanel = ({ admin, gatewayModels, onChanged }: {
   }
   const added = gatewayModels.models.filter((model) => model.added)
   const { userModelsEnabled, defaultReasoning } = gatewayModels
+  // Absent from a server that predates central connections.
+  const connections = gatewayModels.connections ?? []
   const poolSuggestions = allowedModelSuggestions(gatewayModels.providers, gatewayModels.models)
   const suggestions = gatewayModels.modelsDevSuggestions
     ? {
@@ -403,7 +405,7 @@ export const AdminModelsPanel = ({ admin, gatewayModels, onChanged }: {
           )}
 
           <h4 className="mb-2 mt-5 text-sm font-medium text-kumo-default">Add a model</h4>
-          {gatewayModels.providers.length === 0 ? (
+          {gatewayModels.providers.length === 0 && connections.length === 0 ? (
             <p className="text-sm text-kumo-subtle">
               No model can be added, because no provider is on. Turn one on under Providers.
             </p>
@@ -419,8 +421,17 @@ export const AdminModelsPanel = ({ admin, gatewayModels, onChanged }: {
                 suggest model IDs, names, limits and what a model can do. A suggestion only fills
                 in the form: nothing is added until you select “Add model”.
               </SettingSwitch>
+              {connections.length > 0 && (
+                <p className="mb-3 text-sm text-kumo-subtle">
+                  A model added over a central connection (shown under Provider with the
+                  connection’s name) calls that connection’s server directly, with credentials
+                  held on the server. It does not run through AI Gateway, so AI Gateway’s logs and
+                  usage limits do not cover it.
+                </p>
+              )}
               <AddGatewayModelForm
                 providers={gatewayModels.providers}
+                connections={connections}
                 behavesLikeOptions={
                   gatewayModels.models.filter((model) => !model.added && model.runtimeKnown)}
                 disabled={busy}

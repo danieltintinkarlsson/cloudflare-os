@@ -1563,6 +1563,11 @@ export type AdminSettingsView = {
     /** Every gateway model, in any mode, in listing order. */
     models: AdminModelView[];
     /**
+     * The central connections the environment defines, which a model can be added over (see
+     * GatewayModel.connection). Empty while it defines none.
+     */
+    connections: AdminModelConnection[];
+    /**
      * The reasoning level of each gateway model that has none of its own (see
      * AdminApi.setDefaultReasoning), or null while the deployment sets none.
      */
@@ -3445,6 +3450,29 @@ export type GatewayModel = {
    * own ID, where each stated fact comes ahead of what `behavesLike` lends.
    */
   capabilities?: GatewayModelCapabilities;
+
+  /**
+   * The name of a central connection (see CentralConnection) that the model runs over, instead of
+   * through AI Gateway. Infinigate patch: set, the model calls the connection's own URL with the
+   * connection's own credentials, so a deployment can offer an Ollama server or an
+   * OpenAI-compatible API to every user. Its provider is then the connection's.
+   */
+  connection?: string;
+};
+
+/**
+ * A central connection a deployment's environment defines (CENTRAL_MODEL_CONNECTIONS), as its admin
+ * sees it: a name to pick, and where it leads. The credentials stay on the server.
+ */
+export type AdminModelConnection = {
+  /** The name an added model refers to the connection by. */
+  name: string;
+
+  /** The provider API the connection speaks. */
+  provider: AiModelProvider;
+
+  /** The URL of the API. */
+  apiUrl: string;
 };
 
 /** A model a deployment provides through AI Gateway, as its admin sees it. */
@@ -3614,6 +3642,13 @@ export type AiModelConfig = {
 
   /** The pool the Auto Router model picks from; absent, the gateway's default pool applies. */
   autoRouterPool?: AutoRouterPool;
+
+  /**
+   * Set only on the models a deployment's admin added over a central connection (see
+   * GatewayModel.connection): they call `apiUrl` with `apiToken` and `extraHeaders` themselves,
+   * also while the deployment routes its other models through AI Gateway.
+   */
+  direct?: boolean;
 };
 
 /**
@@ -3631,7 +3666,7 @@ export type AutoRouterPool = { models: string[] } | { providers: AiModelProvider
  */
 export type RedactedAiModelConfig = Omit<AiModelConfig,
     "apiToken" | "extraHeaders" | "reasoning" | "compactionInputBudget" | "behavesLike" |
-    "capabilities" | "autoRouterPool"> & {
+    "capabilities" | "autoRouterPool" | "direct"> & {
   /**
    * `AiModelConfig.apiToken`, or null if withheld.
    *

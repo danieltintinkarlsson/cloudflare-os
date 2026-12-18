@@ -9,7 +9,7 @@ import { ADMIN_CONFIG_KEY, FEATURED_BLUEPRINTS_KEY, isReservedBlueprintKey, pars
 import { MAX_AGENT_HINT, MAX_ALLOWED_MODELS, adminConfigSeed, assertPermutation, changesModelSettings, defaultOutputFormatId, diffAdminConfig, effectiveAdminConfig, isAllowedModelName, isUpdateCheckInterval, isUpdateHours, listPromotedFormats, parseRestrictedWebFetchHosts, reorderFormats, sanitizeAddedModel, sanitizeModelSettings, sanitizeOutputOverrides, serializeAdminConfig, isResourceDisabled, unresolvedResourceRestrictions } from './admin-config.js';
 import { makeAdminSettingsStorage, type AdminConfig, type AdminSettingsStorage, type FormatCuration } from './storage-schema/admin-settings-storage.js';
 import { getModelTokenLimits } from './agent-compaction.js';
-import { AUTO_ROUTER_PROVIDER_NAMES, AiGatewayConfig, GatewayModels, assertGatewayProvider, gatewayModelConfig, gatewayRunConfig, getAiGatewayConfig, isCatalogModel } from './ai-gateway.js';
+import { AUTO_ROUTER_PROVIDER_NAMES, AiGatewayConfig, CENTRAL_PROVIDERS, GatewayModels, assertGatewayProvider, gatewayModelConfig, gatewayRunConfig, getAiGatewayConfig, isCatalogModel } from './ai-gateway.js';
 import { AgentTurnError, completeText } from './ai-invoke.js';
 import { gatewayBuiltInReasoning, gatewayReasoningLevels, getModel, isRuntimeModel } from './ai-models.js';
 import { SITE_LOGO_R2_KEY, siteLogoImage, validateSiteLogo } from './site-logo.js';
@@ -81,8 +81,10 @@ const MODEL_TEST: GatewayTest = {
 
 // What a failed test tells the admin: the provider's or the gateway's own words with the
 // deployment's gateway token cut out, should they repeat it, on one line and cut short.
-function testFailureMessage(text: string, apiToken: string | undefined): string {
-  if (apiToken) text = text.replaceAll(apiToken, "[redacted]");
+function testFailureMessage(text: string, secrets: (string | undefined)[]): string {
+  for (let secret of secrets) {
+    if (secret) text = text.replaceAll(secret, "[redacted]");
+  }
   return text.replace(/\s+/g, " ").trim().slice(0, 300);
 }
 
@@ -736,6 +738,7 @@ export class AdminSettings extends DurableObject<Cloudflare.Env> {
       return {
         providers: models.addableProviders,
         providerSettings: models.providerSettings,
+        connections: models.connectionViews,
         models: models.all.map(model => {
           let budget = compactionBudgetRange(model);
           return {
@@ -953,9 +956,12 @@ export class AdminSettings extends DurableObject<Cloudflare.Env> {
                              actor: AdminSettingActor): Promise<void> {
     await this.#mutateAdminConfig(actor, config => {
       let models = new GatewayModels(this.#requireGateway(), config);
-      assertGatewayProvider(provider);
-      if (!models.providers.has(provider)) throw new Error(`Provider "${provider}" is off.`);
       let ids = models.all.filter(model => model.provider === provider).map(model => model.id);
+      // A provider only a central connection serves has models while the gateway has it off.
+      if (!(CENTRAL_PROVIDERS.includes(provider) && ids.length > 0)) {
+        assertGatewayProvider(provider);
+        if (!models.providers.has(provider)) throw new Error(`Provider "${provider}" is off.`);
+      }
       assertPermutation(modelIds, ids,
           `The order of the "${provider}" models must list each of them exactly once.`);
       return { ...config, modelOrder: { ...config.modelOrder, [provider]: modelIds } };
@@ -1027,9 +1033,12 @@ export class AdminSettings extends DurableObject<Cloudflare.Env> {
     let added = addedModel(this.#addableModel(model, this.#config()));
     let levels = gatewayReasoningLevels(
         added.provider, added.id, added.behavesLike, added.capabilities);
+    let connection = added.connection === undefined
+        ? undefined : gateway.connections.get(added.connection);
     return Promise.all([null, ...levels].map(async reasoning => ({
-      ...await this.#runTest(
-          gateway, gatewayRunConfig(added, reasoning), adminUserId, MODEL_TEST),
+      ...await this.#runTest(gateway,
+          gatewayRunConfig(added, reasoning, undefined, undefined, connection),
+          adminUserId, MODEL_TEST),
       reasoning,
     })));
   }
@@ -1066,7 +1075,10 @@ export class AdminSettings extends DurableObject<Cloudflare.Env> {
       let status = error instanceof AgentTurnError ? error.statusCode : undefined;
       failure = {
         ...(status !== undefined && { status }),
-        message: testFailureMessage(message, gateway.apiToken),
+        // A model over a central connection carries that connection's credentials, which a server's
+        // error message can echo.
+        message: testFailureMessage(message,
+            [gateway.apiToken, config.apiToken, ...Object.values(config.extraHeaders ?? {})]),
       };
     }
     // The failure message stays out of the log: a provider words it.

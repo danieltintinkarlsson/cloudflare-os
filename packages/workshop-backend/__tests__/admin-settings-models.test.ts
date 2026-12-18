@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { env } from "cloudflare:workers";
 import { runInDurableObject } from "cloudflare:test";
 import {
@@ -1972,5 +1972,85 @@ describe("AdminSettings with ADMIN_CONFIG_SEED", () => {
 
     const again = redeployed(name, NEW_SEED);
     expect(await again.settings()).toEqual(NEW_SEED.modelSettings);
+  });
+});
+
+// Infinigate patch: models over a central connection (CENTRAL_MODEL_CONNECTIONS).
+describe("AdminSettings models over a central connection", () => {
+  const SECRET = "access-client-secret";
+  const CONNECTIONS = JSON.stringify({
+    ollama: {
+      provider: "ollama", apiUrl: "https://ollama.example.com",
+      headers: { "CF-Access-Client-Id": "client-id", "CF-Access-Client-Secret": SECRET },
+    },
+    lab: { provider: "openai", apiUrl: "https://llm.example.com/v1", apiToken: "sk-lab" },
+  });
+  const QWEN: GatewayModel = {
+    provider: "ollama", id: "qwen4:35b", name: "Qwen4", contextWindow: 32768, connection: "ollama",
+  };
+  afterEach(() => { vi.unstubAllGlobals(); });
+  const withConnections = (respond: (request: Request) => Response | Promise<Response>) => {
+    const gateway = vi.fn(async () => new Response("the gateway must not be asked", { status: 500 }));
+    const direct: { url: string, headers: Headers }[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: Request | string | URL, init?: RequestInit) => {
+      const request = new Request(input, init);
+      direct.push({ url: request.url, headers: request.headers });
+      return respond(request);
+    }));
+    const settings = adminSettings(
+        { ...GATEWAY, WORKERS_AI: { fetch: gateway }, CENTRAL_MODEL_CONNECTIONS: CONNECTIONS });
+    return { ...settings, gateway, direct };
+  };
+
+  it("stores a model added over a connection, and lists the connections without credentials",
+      async () => {
+    const { inDo, stored } = withConnections(() => completion("OK"));
+    await inDo(admin => admin.addGatewayModel(QWEN, ACTOR));
+    expect((await stored()).addedModels).toEqual([QWEN]);
+
+    const view = await inDo(admin => admin.getSettings("admin@example.com"));
+    expect(view.gatewayModels?.connections).toEqual([
+      { name: "ollama", provider: "ollama", apiUrl: "https://ollama.example.com" },
+      { name: "lab", provider: "openai", apiUrl: "https://llm.example.com/v1" },
+    ]);
+    expect(view.gatewayModels?.models.find(model => model.id === QWEN.id))
+        .toMatchObject({ connection: "ollama", added: true, mode: "enabled" });
+    expect(JSON.stringify(view)).not.toContain(SECRET);
+    expect(JSON.stringify(view)).not.toContain("sk-lab");
+  });
+
+  it("refuses a connection the environment does not define, or one of another provider",
+      async () => {
+    const { inDo, stored } = withConnections(() => completion("OK"));
+    await expect(inDo(admin => admin.addGatewayModel({ ...QWEN, connection: "nope" }, ACTOR)))
+        .rejects.toThrow('No central connection named "nope" is defined on this deployment.');
+    await expect(inDo(admin => admin.addGatewayModel({ ...QWEN, connection: "lab" }, ACTOR)))
+        .rejects.toThrow('The "lab" connection speaks provider "openai", not "ollama".');
+    expect((await stored()).addedModels).toEqual([]);
+  });
+
+  it("tests a model over a connection against the connection, not the gateway", async () => {
+    const { inDo, direct, gateway } = withConnections(() => completion("OK"));
+    const results = await inDo(admin => admin.testNewGatewayModel(QWEN, "admin@example.com"));
+
+    expect(results.every(result => result.ok)).toBe(true);
+    expect(gateway).not.toHaveBeenCalled();
+    expect(direct.length).toBeGreaterThan(0);
+    for (let { url, headers } of direct) {
+      expect(url).toBe("https://ollama.example.com/v1/chat/completions");
+      expect(headers.get("CF-Access-Client-Id")).toBe("client-id");
+      expect(headers.get("CF-Access-Client-Secret")).toBe(SECRET);
+    }
+  });
+
+  it("tests a stored model the same way, and keeps the credentials out of a failure message",
+      async () => {
+    const { inDo } = withConnections(
+        () => new Response(`bad credentials ${SECRET}`, { status: 401 }));
+    await inDo(admin => admin.addGatewayModel(QWEN, ACTOR));
+    const result = await inDo(admin => admin.testGatewayModel(QWEN.id, "admin@example.com"));
+
+    expect(result).toMatchObject({ model: QWEN.id, ok: false });
+    expect(JSON.stringify(result)).not.toContain(SECRET);
   });
 });

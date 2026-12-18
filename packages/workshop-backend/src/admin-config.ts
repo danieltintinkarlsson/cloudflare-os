@@ -230,9 +230,14 @@ const MAX_ADDED_MODEL_TEXT = 200;
  */
 export function sanitizeAddedModel(value: unknown): GatewayModel | undefined {
   if (!value || typeof value !== "object") return undefined;
-  let {provider, id, name, contextWindow, outputLimit, behavesLike, capabilities} =
+  let {provider, id, name, contextWindow, outputLimit, behavesLike, capabilities, connection} =
       value as Partial<GatewayModel>;
   if (!isProvider(provider)) return undefined;
+  // Blank reads as absent; one over-long or not text is no connection name.
+  if (connection !== undefined) {
+    connection = typeof connection === "string" ? connection.trim() : "";
+    if (connection.length > MAX_ADDED_MODEL_TEXT) return undefined;
+  }
   if (typeof id !== "string" || typeof name !== "string") return undefined;
   id = id.trim();
   name = name.trim();
@@ -250,6 +255,7 @@ export function sanitizeAddedModel(value: unknown): GatewayModel | undefined {
     ...(outputLimit === undefined ? {} : {outputLimit}),
     ...(behavesLike ? {behavesLike} : {}),
     ...(capabilities ? {capabilities} : {}),
+    ...(connection ? {connection} : {}),
   };
 }
 

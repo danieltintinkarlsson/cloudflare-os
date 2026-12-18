@@ -58,6 +58,7 @@ const GATEWAY_MODELS: GatewayModels = {
     { provider: 'cloudflare', needsApiToken: false },
   ],
   models: [SONNET, LEGACY, ADDED],
+  connections: [],
   defaultReasoning: null,
   userModelsEnabled: true,
   modelsDevSuggestions: false,
@@ -2578,6 +2579,48 @@ describe('AdminModelsPanel', () => {
 
         expect(button('Add model').disabled).toBe(false)
         expect(formTestResult()).toEqual([NO_LEVEL_PASSED])
+      })
+    })
+
+    describe('over a central connection', () => {
+      const CONNECTIONS = {
+        connections: [
+          { name: 'ollama-hv', provider: 'ollama' as const, apiUrl: 'https://ollama.example.com' },
+        ],
+      }
+
+      it('offers each connection beside the providers, and adds the model over the one picked', async () => {
+        const { addGatewayModel, onChanged } =
+          await render({ gatewayModels: { ...GATEWAY_MODELS, ...CONNECTIONS } })
+        await chooseProvider('Ollama (ollama-hv)')
+        await fillAddForm({ id: 'qwen4:35b', name: 'Qwen4', contextWindow: '32768' })
+
+        await click(button('Add model'))
+
+        expect(addGatewayModel).toHaveBeenCalledExactlyOnceWith({
+          provider: 'ollama', id: 'qwen4:35b', name: 'Qwen4', contextWindow: 32768,
+          connection: 'ollama-hv',
+        })
+        expect(onChanged).toHaveBeenCalledOnce()
+      })
+
+      it('adds a model under a provider with no connection, as before', async () => {
+        const { addGatewayModel } =
+          await render({ gatewayModels: { ...GATEWAY_MODELS, ...CONNECTIONS } })
+        await fillAddForm(VALID)
+
+        await click(button('Add model'))
+
+        expect(addGatewayModel).toHaveBeenCalledExactlyOnceWith({
+          provider: 'anthropic', id: 'gpt-next', name: 'GPT Next', contextWindow: 128000,
+        })
+      })
+
+      it('offers the form for a connection while no gateway provider is on', async () => {
+        await render({ gatewayModels: { ...GATEWAY_MODELS, ...CONNECTIONS, providers: [] } })
+
+        expect(document.body.querySelector('form')).not.toBeNull()
+        expect(document.body.textContent).toContain('credentials held on the server')
       })
     })
 

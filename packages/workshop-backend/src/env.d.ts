@@ -15,6 +15,14 @@ declare global {
       // string (a secret's form). See effectiveAdminConfig() in admin-config.ts.
       ADMIN_CONFIG_SEED?: object | string;
 
+      // Central model connections (Infinigate patch): an Ollama server or an OpenAI-compatible API
+      // that admins can add models over, as a JSON object or the same object as a JSON string (a
+      // secret's form, which is what it should be: it holds credentials). Keyed by connection name:
+      //   { "ollama": { "provider": "ollama", "apiUrl": "https://...",
+      //                 "apiToken": "...", "headers": { "CF-Access-Client-Id": "..." } } }
+      // See parseCentralConnections() in ai-gateway.ts.
+      CENTRAL_MODEL_CONNECTIONS?: object | string;
+
       // Where this Workshop runs: "development" under `pnpm dev-server` (scripts/run-dev-server.ts),
       // "test" in the integration harness. A deployment never sets it, and must not: an absent or
       // any other value is a deployment. A local instance lifts the limit on what `cf-os api` may do

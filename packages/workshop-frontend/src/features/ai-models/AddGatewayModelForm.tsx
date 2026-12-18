@@ -3,6 +3,7 @@ import { Autocomplete, Button, Input, Select } from '@cloudflare/kumo'
 import { Plus } from '@phosphor-icons/react'
 import { REASONING_LEVELS } from '@gadgets/workshop-shared/api'
 import type {
+  AdminModelConnection,
   AiModelProvider,
   GatewayModel,
   GatewayModelCapabilities,
@@ -15,6 +16,13 @@ import type { ModelSuggestion } from './modelsDev'
 import { useFieldErrorAlert } from '../../hooks/useFieldErrorAlert'
 import { useGatewayTests } from './useGatewayTests'
 
+// Where a new model is added: under one of the gateway's providers, or over a central connection.
+type Source = {
+  key: string
+  provider: AiModelProvider
+  connection?: string
+  label: string
+}
 const TOKEN_LIMIT_ERROR = 'Enter a positive whole number of tokens'
 const BEHAVES_LIKE_HELP =
   'The model chosen here lends the new one its thinking format and, where they are not stated ' +
@@ -43,10 +51,15 @@ const TEST_HELP =
  * show only while the form describes that model, and an edit and an add each forget them.
  */
 export const AddGatewayModelForm = ({
-  providers, behavesLikeOptions, disabled, suggestions, onAdd, onTest,
+  providers, connections = [], behavesLikeOptions, disabled, suggestions, onAdd, onTest,
 }: {
-  /** The providers a model may be added under. Not empty. */
+  /** The providers a model may be added under. Not empty unless there are connections. */
   providers: readonly AiModelProvider[]
+  /**
+   * The central connections a model may be added over, which the server runs direct with
+   * credentials the browser never sees (Infinigate patch). Each is offered beside the providers.
+   */
+  connections?: readonly AdminModelConnection[]
   /** The models, of any provider, that a new model of the same provider may behave like. */
   behavesLikeOptions: readonly GatewayModel[]
   /**
@@ -71,7 +84,17 @@ export const AddGatewayModelForm = ({
   /** Tests the model as described, without adding it. Rejects when the test could not be run. */
   onTest: (model: GatewayModel) => Promise<GatewayModelLevelTest[]>
 }) => {
-  const [chosenProvider, setChosenProvider] = useState(providers[0])
+  // What the model is added under: a gateway provider, or a central connection.
+  const sources: Source[] = [
+    ...providers.map((provider) => ({ key: provider, provider, label: PROVIDER_LABELS[provider] })),
+    ...connections.map((connection) => ({
+      key: `connection:${connection.name}`,
+      provider: connection.provider,
+      connection: connection.name,
+      label: `${PROVIDER_LABELS[connection.provider]} (${connection.name})`,
+    })),
+  ]
+  const [chosenSource, setChosenSource] = useState(sources[0].key)
   const [id, setId] = useState('')
   const [name, setName] = useState('')
   const [contextWindow, setContextWindow] = useState('')
@@ -94,7 +117,8 @@ export const AddGatewayModelForm = ({
   const contextWindowRef = useRef<HTMLInputElement>(null)
   const outputLimitRef = useRef<HTMLInputElement>(null)
 
-  const provider = providers.includes(chosenProvider) ? chosenProvider : providers[0]
+  const source = sources.find((option) => option.key === chosenSource) ?? sources[0]
+  const { provider, connection } = source
   const behavesLikeOffered = behavesLikeOptions.filter((option) => option.provider === provider)
   const behavesLike = behavesLikeOffered.find((option) => option.id === chosenBehavesLike)
   // The chosen provider's suggestions whose ID holds what is typed. Matched here rather than by
@@ -129,6 +153,7 @@ export const AddGatewayModelForm = ({
           ...(outputLimitTokens && { outputLimit: outputLimitTokens }),
           ...(behavesLike && { behavesLike: behavesLike.id }),
           ...(Object.keys(capabilities).length > 0 && { capabilities }),
+          ...(connection && { connection }),
         }
       : null
   // A test is kept under the model it is of. The form comes to describe another model without an
@@ -197,25 +222,25 @@ export const AddGatewayModelForm = ({
 
   return (
     <form noValidate onSubmit={submit} className="grid items-start gap-4 sm:grid-cols-2">
-      <Select<AiModelProvider>
+      <Select<string>
         label="Provider"
         className="w-full"
         disabled={disabled}
-        value={provider}
+        value={source.key}
         onValueChange={(value) => {
           edited()
-          if (!value || value === provider) return
-          setChosenProvider(value)
+          if (!value || value === source.key) return
+          setChosenSource(value)
           setChosenBehavesLike(null)
           // A suggested model belongs to the provider it was suggested under, so it does not
           // follow the form to another one.
           if (pickedId !== null && pickedId === id.trim()) clear()
         }}
-        renderValue={(value) => PROVIDER_LABELS[value]}
+        renderValue={(value) => sources.find((option) => option.key === value)?.label}
       >
-        {providers.map((option) => (
-          <Select.Option key={option} value={option}>
-            {PROVIDER_LABELS[option]}
+        {sources.map((option) => (
+          <Select.Option key={option.key} value={option.key}>
+            {option.label}
           </Select.Option>
         ))}
       </Select>

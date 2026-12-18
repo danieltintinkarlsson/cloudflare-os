@@ -789,6 +789,12 @@ function toWellFormedJson(value: unknown): unknown {
 export function getModel(env: Cloudflare.Env, config: AiModelConfig,
                          initiator: AiChatAuthorInfo,
                          options: ModelRoutingOptions = {}): ModelHandle {
+  // A model the deployment's admin added over a central connection calls that connection's own URL
+  // with its own credentials, whoever pays for the user's other models (Infinigate patch).
+  if (config.direct) {
+    return getModelDirect(config, options.sessionAffinity);
+  }
+
   // BYOK: a connected user's own Cloudflare account pays for everything (all providers, including
   // Workers AI), routed through the user's own AI Gateway with unified billing. Honored regardless
   // of whether a platform AI Gateway is configured, so connected users are always billed correctly.
@@ -1089,24 +1095,31 @@ function getModelDirect(config: AiModelConfig, sessionAffinity?: string): ModelH
         ...directAuth(config, "Authorization"),
         sessionAffinity,
       });
-    case "openai":
+    case "openai": {
+      // A central connection to an OpenAI-compatible server that is not OpenAI (vLLM, LM Studio,
+      // a proxy) speaks Chat Completions, which such servers share; they rarely have the Responses
+      // API, and not all take the "developer" role. OpenAI's own host keeps Responses
+      // (Infinigate patch).
+      const compatible = config.direct === true && config.apiUrl !== undefined &&
+          new URL(config.apiUrl).hostname !== "api.openai.com";
       return makeHandle({
         model: {
           id: config.model,
           name: catalog?.name ?? config.model,
-          api: "openai-responses",
+          api: compatible ? "openai-completions" : "openai-responses",
           provider: "openai",
           baseUrl: config.apiUrl ?? "https://api.openai.com/v1",
-          reasoning: catalog?.reasoning ?? true,
+          reasoning: catalog?.reasoning ?? !compatible,
           input: catalog?.input ?? ["text", "image"],
           cost: catalog?.cost ?? ZERO_COST,
           ...window,
           thinkingLevelMap: catalog?.thinkingLevelMap,
-          compat: catalog?.compat,
+          compat: catalog?.compat ?? (compatible ? { supportsDeveloperRole: false } : undefined),
         },
         ...directAuth(config, "Authorization"),
         sessionAffinity,
       });
+    }
     case "cloudflare-auto-router":
       throw new Error("The Auto Router model runs only through an AI Gateway.");
     default:
